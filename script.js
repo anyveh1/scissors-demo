@@ -39,7 +39,7 @@ document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     });
 });
 
-// --- ЛОГИКА ДЛЯ АККАУНТА ПОЛЬЗОВАТЕЛЯ ---
+// --- ЛОГИКА ДЛЯ АККАУНТА ПОЛЬЗОВАТЕЛЯ С LOCALSTORAGE ---
 
 const userAccountBtn = document.getElementById('userAccountBtn');
 const userDropdownMenu = document.getElementById('userDropdownMenu');
@@ -70,12 +70,33 @@ const tabContents = document.querySelectorAll('.tab-content');
 const switchToRegister = document.getElementById('switchToRegister');
 const switchToLogin = document.getElementById('switchToLogin');
 
-// Состояние входа
+// === ЗАГРУЗКА ДАННЫХ ИЗ LOCALSTORAGE ПРИ ЗАПУСКЕ ===
 let isLoggedIn = false;
 let currentUser = {
     name: 'Гость Бара',
     avatar: null 
 };
+
+// Проверяем, есть ли данные в localStorage
+if (localStorage.getItem('scissors_user')) {
+    try {
+        const savedData = JSON.parse(localStorage.getItem('scissors_user'));
+        isLoggedIn = savedData.isLoggedIn || false;
+        currentUser = savedData.currentUser || { name: 'Гость Бара', avatar: null };
+    } catch (e) {
+        console.error("Ошибка при загрузке данных из localStorage:", e);
+        isLoggedIn = false;
+        currentUser = { name: 'Гость Бара', avatar: null };
+    }
+}
+
+// Вспомогательная функция для сохранения в localStorage
+function saveToLocalStorage() {
+    localStorage.setItem('scissors_user', JSON.stringify({
+        isLoggedIn: isLoggedIn,
+        currentUser: currentUser
+    }));
+}
 
 // Вспомогательная функция для закрытия модалки
 function closeAuthModal() {
@@ -119,25 +140,46 @@ function updateUI() {
                 userAvatarImg.src = 'https://via.placeholder.com/40';
             }
         }
+
+        // Обновляем аватарку в выпадающем меню
+        const avatarWrapper = document.getElementById('userAvatarWrapper');
+        if (avatarWrapper) {
+            if (currentUser.avatar && currentUser.avatar !== '' && currentUser.avatar !== 'null') {
+                avatarWrapper.innerHTML = `<img src="${currentUser.avatar}" alt="Аватар">`;
+                avatarWrapper.classList.add('has-avatar');
+            } else {
+                avatarWrapper.innerHTML = '<i class="fas fa-user user-avatar-icon"></i>';
+                avatarWrapper.classList.remove('has-avatar');
+            }
+        }
+
     } else {
         loggedOutView.style.display = 'block';
         loggedInView.style.display = 'none';
         userAccountBtn.innerHTML = '<i class="fas fa-user"></i>';
         userAccountBtn.classList.remove('has-avatar');
+        
+        // Сбрасываем аватарку в выпадающем меню
+        const avatarWrapper = document.getElementById('userAvatarWrapper');
+        if (avatarWrapper) {
+            avatarWrapper.innerHTML = '<i class="fas fa-user user-avatar-icon"></i>';
+            avatarWrapper.classList.remove('has-avatar');
+        }
     }
+
+    // Сохраняем состояние в localStorage
+    saveToLocalStorage();
 }
 
 // Функция активации вкладки с управлением видимостью навигации
 function activateTab(tabName) {
-    // Скрываем или показываем навигацию вкладок
     const authTabs = document.querySelector('.auth-tabs');
     if (tabName === 'editProfile') {
-        authTabs.style.display = 'none'; // скрываем вкладки при редактировании
+        authTabs.style.display = 'none';
     } else {
-        authTabs.style.display = 'flex'; // показываем обратно
+        authTabs.style.display = 'flex';
     }
 
-    // Активируем нужную вкладку
     tabBtns.forEach(btn => {
         btn.classList.remove('active');
         if (btn.dataset.tab === tabName) {
@@ -175,7 +217,7 @@ if (editProfileLink) {
 if (cancelEditProfile) {
     cancelEditProfile.addEventListener('click', (e) => {
         e.preventDefault();
-        closeAuthModal(); // ← ЗАКРЫВАЕМ МОДАЛКУ ВМЕСТО ПЕРЕКЛЮЧЕНИЯ ВКЛАДКИ
+        closeAuthModal();
     });
 }
 
@@ -192,18 +234,18 @@ if (editProfileForm) {
             reader.onload = function(e) {
                 currentUser.avatar = e.target.result;
                 updateUI();
-                closeAuthModal(); // закрываем модалку после загрузки аватарки
+                closeAuthModal();
             };
             reader.readAsDataURL(editAvatarInput.files[0]);
         } else {
             currentUser.avatar = null;
             updateUI();
-            closeAuthModal(); // закрываем модалку сразу
+            closeAuthModal();
         }
     });
 }
 
-// Переключение вкладок по клику (для Вход/Регистрация)
+// Переключение вкладок по клику
 tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         const tabName = btn.dataset.tab;
@@ -226,19 +268,27 @@ if (switchToLogin) {
     });
 }
 
-// Открытие/закрытие выпадающего меню
+// Открытие модалки или выпадающего меню в зависимости от состояния
 userAccountBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    userDropdownMenu.classList.toggle('active');
+    
+    if (!isLoggedIn) {
+        authModal.style.display = 'block';
+        document.body.style.overflow = 'hidden';
+        activateTab('login');
+    } else {
+        userDropdownMenu.classList.toggle('active');
+    }
 });
 
+// Закрытие выпадающего меню при клике вне его
 document.addEventListener('click', (e) => {
     if (!userDropdownMenu.contains(e.target) && !userAccountBtn.contains(e.target)) {
         userDropdownMenu.classList.remove('active');
     }
 });
 
-// Открытие модального окна при клике на "Войти / Регистрация"
+// Открытие модального окна при клике на "Войти / Регистрация" (если нужно)
 document.querySelector('#loggedOutView .dropdown-link').addEventListener('click', (e) => {
     e.preventDefault();
     userDropdownMenu.classList.remove('active');
@@ -258,7 +308,7 @@ window.addEventListener('click', (e) => {
     }
 });
 
-// ✅ ОБРАБОТКА ВХОДА — ЗАКРЫВАЕМ МОДАЛКУ АВТОМАТИЧЕСКИ
+// ✅ ОБРАБОТКА ВХОДА — СОХРАНЯЕМ И ЗАКРЫВАЕМ МОДАЛКУ
 loginForm.addEventListener('submit', (e) => {
     e.preventDefault();
     isLoggedIn = true;
@@ -282,17 +332,21 @@ registerForm.addEventListener('submit', (e) => {
     closeAuthModal();
 });
 
-// ✅ ОБРАБОТКА ВЫХОДА — ОТКРЫВАЕМ МОДАЛКУ СНОВА С ФОРМОЙ ВХОДА
+// ✅ ОБРАБОТКА ВЫХОДА — СБРАСЫВАЕМ И УДАЛЯЕМ ИЗ LOCALSTORAGE
 logoutBtn.addEventListener('click', (e) => {
     e.preventDefault();
     isLoggedIn = false;
     currentUser = { name: 'Гость Бара', avatar: null };
     updateUI();
     
-    authModal.style.display = 'block';
-    document.body.style.overflow = 'hidden';
-    activateTab('login');
+    // Очищаем формы
+    if (loginForm) loginForm.reset();
+    if (registerForm) registerForm.reset();
+    if (editProfileForm) editProfileForm.reset();
+
+    // Закрываем выпадающее меню, если оно было открыто
+    userDropdownMenu.classList.remove('active');
 });
 
-// Инициализация
+// Инициализация UI при загрузке страницы
 updateUI();
